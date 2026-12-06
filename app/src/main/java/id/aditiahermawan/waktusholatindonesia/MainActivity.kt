@@ -1,5 +1,9 @@
 package id.aditiahermawan.waktusholatindonesia
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -522,21 +526,70 @@ fun HomePage(
     }
 }
 
+
 @Composable
 fun PrayerTimeCard(name: String, hour: Double) {
     val minutes = ((hour * 60).toInt() % (24 * 60) + (24 * 60)) % (24 * 60)
-    val timeText = String.format(Locale.getDefault(), "%02d:%02d", minutes / 60, minutes % 60)
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-        Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AccessTime, null, tint = Green)
-                Spacer(Modifier.width(12.dp))
-                Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Text(timeText, color = Forest, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+    val timeText = String.format(
+        Locale.getDefault(),
+        "%02d:%02d",
+        minutes / 60,
+        minutes % 60
+    )
+
+    val imageRes = when (name.lowercase()) {
+        "subuh" -> R.drawable.subuh
+        "zuhur", "dzuhur" -> R.drawable.zuhur
+        "asar" -> R.drawable.asar
+        "magrib" -> R.drawable.magrib
+        "isya" -> R.drawable.isya
+        else -> R.drawable.subuh
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                painter = painterResource(id = imageRes),
+                contentDescription = "Suasana waktu $name",
+                modifier = Modifier
+                    .width(105.dp)
+                    .height(68.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+                contentScale = ContentScale.Crop
+            )
+
+            Spacer(Modifier.width(14.dp))
+
+            Text(
+                name,
+                modifier = Modifier.weight(1f),
+                color = Ink,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Text(
+                timeText,
+                color = Forest,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
+
 
 
 @Composable
