@@ -17,8 +17,8 @@ jobs:
 
       - name: Extract ZIP
         run: |
-          unzip -o WaktuSholatIndonesia-Foundation-Realistic-Visual.zip -d .
-          rm WaktuSholatIndonesia-Foundation-Realistic-Visual.zip
+          unzip -o SholatKu-Icon-Resources.zip -d .
+          rm SholatKu-Icon-Resources.zip
 
       - name: Save extracted files
         run: |
