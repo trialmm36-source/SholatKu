@@ -128,7 +128,7 @@ private val cities = listOf(
     PrayerCity("Tegal", -6.8694, 109.1402),
     PrayerCity("Ternate", 0.7906, 127.3842),
     PrayerCity("Yogyakarta", -7.7956, 110.3695),
-    PrayerCity("Kabupaten Muaro Jambi (Sengeti)", -1.5330, 103.8160),
+    PrayerCity("Kabupaten Muaro Jambi (Sengeti)", -1.4589, 103.4897),
     PrayerCity("Kabupaten Batanghari (Muara Bulian)", -1.7167, 103.2500),
     PrayerCity("Kabupaten Bungo (Muara Bungo)", -1.4917, 102.1333),
     PrayerCity("Kabupaten Kerinci (Siulak)", -2.0833, 101.5000),
