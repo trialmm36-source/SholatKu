@@ -187,44 +187,189 @@ fun SplashScreen() {
 
 @Composable
 fun MainDashboard() {
+    val context = LocalContext.current
+    val prefs = remember {
+        context.getSharedPreferences("azan_settings", Context.MODE_PRIVATE)
+    }
+
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var latitude by rememberSaveable { mutableDoubleStateOf(Double.NaN) }
-    var longitude by rememberSaveable { mutableDoubleStateOf(Double.NaN) }
-    var locationName by rememberSaveable { mutableStateOf("Lokasi belum dipilih") }
-    var locationMessage by rememberSaveable { mutableStateOf("Gunakan GPS atau cari kota manual") }
-    var manualMode by rememberSaveable { mutableStateOf(false) }
-    var offsetMinutes by rememberSaveable { mutableIntStateOf(0) }
-    var asrFactor by rememberSaveable { mutableIntStateOf(1) }
-    var fajrReminder by rememberSaveable { mutableStateOf(true) }
-    var dhuhrReminder by rememberSaveable { mutableStateOf(true) }
-    var asrReminder by rememberSaveable { mutableStateOf(true) }
-    var maghribReminder by rememberSaveable { mutableStateOf(true) }
-    var ishaReminder by rememberSaveable { mutableStateOf(true) }
+
+    var latitude by rememberSaveable {
+        mutableDoubleStateOf(
+            prefs.getFloat("latitude", Float.NaN).toDouble()
+        )
+    }
+
+    var longitude by rememberSaveable {
+        mutableDoubleStateOf(
+            prefs.getFloat("longitude", Float.NaN).toDouble()
+        )
+    }
+
+    var locationName by rememberSaveable {
+        mutableStateOf(
+            prefs.getString("location_name", "Lokasi belum dipilih")
+                ?: "Lokasi belum dipilih"
+        )
+    }
+
+    var locationMessage by rememberSaveable {
+        mutableStateOf("Gunakan GPS atau cari kota manual")
+    }
+
+    var manualMode by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    var offsetMinutes by rememberSaveable {
+        mutableIntStateOf(prefs.getInt("offset", 0))
+    }
+
+    var asrFactor by rememberSaveable {
+        mutableIntStateOf(prefs.getInt("asr_factor", 1))
+    }
+
+    var fajrReminder by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("subuh", true))
+    }
+
+    var dhuhrReminder by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("zuhur", true))
+    }
+
+    var asrReminder by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("asar", true))
+    }
+
+    var maghribReminder by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("magrib", true))
+    }
+
+    var ishaReminder by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("isya", true))
+    }
+
+    // Meminta izin notifikasi pada Android 13 ke atas.
+    val notificationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { }
+
+    LaunchedEffect(Unit) {
+        if (
+            android.os.Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+        }
+    }
+
+    // Simpan seluruh pengaturan dan perbarui jadwal azan.
+    LaunchedEffect(
+        latitude,
+        longitude,
+        locationName,
+        offsetMinutes,
+        asrFactor,
+        fajrReminder,
+        dhuhrReminder,
+        asrReminder,
+        maghribReminder,
+        ishaReminder
+    ) {
+        prefs.edit()
+            .putFloat("latitude", latitude.toFloat())
+            .putFloat("longitude", longitude.toFloat())
+            .putString("location_name", locationName)
+            .putInt("offset", offsetMinutes)
+            .putInt("asr_factor", asrFactor)
+            .putBoolean("subuh", fajrReminder)
+            .putBoolean("zuhur", dhuhrReminder)
+            .putBoolean("asar", asrReminder)
+            .putBoolean("magrib", maghribReminder)
+            .putBoolean("isya", ishaReminder)
+            .apply()
+
+        if (latitude.isFinite() && longitude.isFinite()) {
+            AzanScheduler.scheduleAll(context)
+        }
+    }
 
     Scaffold(
         containerColor = Cream,
         bottomBar = {
             NavigationBar(containerColor = Color.White) {
-                NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Beranda") })
-                NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.CalendarMonth, null) }, label = { Text("Kalender") })
-                NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.NotificationsActive, null) }, label = { Text("Adzan") })
-                NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Pengaturan") })
+                NavigationBarItem(
+                    tab == 0,
+                    { tab = 0 },
+                    icon = { Icon(Icons.Default.Home, null) },
+                    label = { Text("Beranda") }
+                )
+
+                NavigationBarItem(
+                    tab == 1,
+                    { tab = 1 },
+                    icon = { Icon(Icons.Default.CalendarMonth, null) },
+                    label = { Text("Kalender") }
+                )
+
+                NavigationBarItem(
+                    tab == 2,
+                    { tab = 2 },
+                    icon = { Icon(Icons.Default.NotificationsActive, null) },
+                    label = { Text("Adzan") }
+                )
+
+                NavigationBarItem(
+                    tab == 3,
+                    { tab = 3 },
+                    icon = { Icon(Icons.Default.Settings, null) },
+                    label = { Text("Pengaturan") }
+                )
             }
         }
     ) { padding ->
+
         when (tab) {
             0 -> HomePage(
-                Modifier.padding(padding), latitude, longitude, locationName, locationMessage,
+                Modifier.padding(padding),
+                latitude,
+                longitude,
+                locationName,
+                locationMessage,
                 onLocation = { lat, lon, name, message ->
-                    latitude = lat; longitude = lon; locationName = name; locationMessage = message
+                    latitude = lat
+                    longitude = lon
+                    locationName = name
+                    locationMessage = message
                     manualMode = message.contains("manual", true)
                 },
-                offsetMinutes = offsetMinutes, asrFactor = asrFactor
+                offsetMinutes = offsetMinutes,
+                asrFactor = asrFactor
             )
-            1 -> CalendarPage(Modifier.padding(padding), latitude, longitude, offsetMinutes, asrFactor)
+
+            1 -> CalendarPage(
+                Modifier.padding(padding),
+                latitude,
+                longitude,
+                offsetMinutes,
+                asrFactor
+            )
+
             2 -> AdzanPage(
                 Modifier.padding(padding),
-                listOf(fajrReminder, dhuhrReminder, asrReminder, maghribReminder, ishaReminder),
+                listOf(
+                    fajrReminder,
+                    dhuhrReminder,
+                    asrReminder,
+                    maghribReminder,
+                    ishaReminder
+                ),
                 { index, value ->
                     when (index) {
                         0 -> fajrReminder = value
@@ -235,21 +380,31 @@ fun MainDashboard() {
                     }
                 }
             )
+
             else -> SettingsPage(
-                Modifier.padding(padding), locationName, latitude, longitude,
-                offsetMinutes, asrFactor,
+                Modifier.padding(padding),
+                locationName,
+                latitude,
+                longitude,
+                offsetMinutes,
+                asrFactor,
                 onLocation = { city ->
-                    latitude = city.latitude; longitude = city.longitude
-                    locationName = city.name; locationMessage = "Lokasi dipilih secara manual"
+                    latitude = city.latitude
+                    longitude = city.longitude
+                    locationName = city.name
+                    locationMessage = "Lokasi dipilih secara manual"
                     manualMode = true
                 },
-                onOffset = { offsetMinutes = it },
-                onAsr = { asrFactor = it }
+                onOffset = {
+                    offsetMinutes = it
+                },
+                onAsr = {
+                    asrFactor = it
+                }
             )
         }
     }
 }
-
 @Composable
 fun HomePage(
     modifier: Modifier,
@@ -850,30 +1005,122 @@ fun CalendarPage(
 
 
 @Composable
-fun AdzanPage(modifier: Modifier, reminders: List<Boolean>, onChange: (Int, Boolean) -> Unit) {
-    val names = listOf("Subuh", "Zuhur", "Asar", "Magrib", "Isya")
-    val descriptions = listOf("Pengingat waktu Subuh", "Pengingat waktu Zuhur", "Pengingat waktu Asar", "Pengingat waktu Magrib", "Pengingat waktu Isya")
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Pengingat Adzan", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Pilih waktu salat yang ingin kamu ingatkan.", color = Color.Gray, fontSize = 13.sp)
-        Card(colors = CardDefaults.cardColors(containerColor = Forest), shape = RoundedCornerShape(18.dp)) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.NotificationsActive, null, tint = Gold, modifier = Modifier.size(34.dp))
+fun AdzanPage(
+    modifier: Modifier,
+    reminders: List<Boolean>,
+    onChange: (Int, Boolean) -> Unit
+) {
+    val names = listOf(
+        "Subuh",
+        "Zuhur",
+        "Asar",
+        "Magrib",
+        "Isya"
+    )
+
+    val descriptions = listOf(
+        "Azan otomatis waktu Subuh",
+        "Azan otomatis waktu Zuhur",
+        "Azan otomatis waktu Asar",
+        "Azan otomatis waktu Magrib",
+        "Azan otomatis waktu Isya"
+    )
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            "Pengaturan Adzan",
+            color = Ink,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Text(
+            "Aktifkan atau matikan azan otomatis untuk setiap waktu salat.",
+            color = Color.Gray,
+            fontSize = 13.sp
+        )
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = Forest
+            ),
+            shape = RoundedCornerShape(18.dp)
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.NotificationsActive,
+                    null,
+                    tint = Gold,
+                    modifier = Modifier.size(34.dp)
+                )
+
                 Spacer(Modifier.width(12.dp))
+
                 Column {
-                    Text("Pengaturan pengingat", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("Pilihan ini menyimpan preferensi tampilan. Penjadwalan notifikasi dan suara adzan otomatis akan diaktifkan pada tahap integrasi berikutnya.", color = Color(0xFFD5E3DC), fontSize = 11.sp)
+                    Text(
+                        "Azan otomatis",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        "Suara azan akan diputar sesuai jadwal salat ketika fitur diaktifkan.",
+                        color = Color(0xFFD5E3DC),
+                        fontSize = 11.sp
+                    )
                 }
             }
         }
+
         names.forEachIndexed { index, name ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(name, color = Ink, fontWeight = FontWeight.SemiBold)
-                        Text(descriptions[index], color = Color.Gray, fontSize = 11.sp)
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = Color.White
+                ),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = 16.dp,
+                            vertical = 10.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        Modifier.weight(1f)
+                    ) {
+                        Text(
+                            name,
+                            color = Ink,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Text(
+                            descriptions[index],
+                            color = Color.Gray,
+                            fontSize = 11.sp
+                        )
                     }
-                    Switch(checked = reminders[index], onCheckedChange = { onChange(index, it) })
+
+                    Switch(
+                        checked = reminders[index],
+                        onCheckedChange = {
+                            onChange(index, it)
+                        }
+                    )
                 }
             }
         }
