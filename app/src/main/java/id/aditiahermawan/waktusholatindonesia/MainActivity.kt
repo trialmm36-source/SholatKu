@@ -383,55 +383,471 @@ fun PrayerTimeCard(name: String, hour: Double) {
     }
 }
 
-@Composable
-fun CalendarPage(modifier: Modifier, latitude: Double, longitude: Double, offsetMinutes: Int, asrFactor: Int) {
-    var selectedDate by remember { mutableStateOf(Calendar.getInstance()) }
-    val date = selectedDate.clone() as Calendar
-    val prayer = if (latitude.isFinite() && longitude.isFinite()) PrayerCalculator.calculate(latitude, longitude, date, asrFactor.toDouble()) else null
-    val names = listOf("Subuh", "Zuhur", "Asar", "Magrib", "Isya")
-    val hours = prayer?.let { listOf(it.subuh, it.dzuhur, it.ashar, it.maghrib, it.isya) }
-    val monthText = SimpleDateFormat("MMMM yyyy", Locale("id", "ID")).format(date.time)
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Kalender", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Pilih tanggal untuk melihat jadwal salat.", color = Color.Gray, fontSize = 13.sp)
-        Card(colors = CardDefaults.cardColors(containerColor = Forest), shape = RoundedCornerShape(20.dp)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { selectedDate = (selectedDate.clone() as Calendar).apply { add(Calendar.MONTH, -1) } }) { Icon(Icons.Default.ChevronLeft, null, tint = Color.White) }
-                    Text(monthText, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = { selectedDate = (selectedDate.clone() as Calendar).apply { add(Calendar.MONTH, 1) } }) { Icon(Icons.Default.ChevronRight, null, tint = Color.White) }
+@Composable
+fun CalendarPage(
+    modifier: Modifier,
+    latitude: Double,
+    longitude: Double,
+    offsetMinutes: Int,
+    asrFactor: Int
+) {
+    var selectedDate by remember {
+        mutableStateOf(Calendar.getInstance())
+    }
+    var hijriMode by rememberSaveable {
+        mutableStateOf(false)
+    }
+    var correctionDays by rememberSaveable {
+        mutableIntStateOf(0)
+    }
+
+    val date = selectedDate.clone() as Calendar
+
+    val selectedHijri = HijriCalendarConverter.fromGregorian(
+        date,
+        correctionDays
+    )
+
+    val monthDates = remember(date.get(Calendar.YEAR), date.get(Calendar.MONTH), hijriMode, selectedHijri.year, selectedHijri.month) {
+        val result = mutableListOf<Calendar>()
+
+        if (!hijriMode) {
+            val first = date.clone() as Calendar
+            first.set(Calendar.DAY_OF_MONTH, 1)
+
+            val max = first.getActualMaximum(Calendar.DAY_OF_MONTH)
+
+            for (day in 1..max) {
+                result.add(
+                    (first.clone() as Calendar).apply {
+                        set(Calendar.DAY_OF_MONTH, day)
+                    }
+                )
+            }
+        } else {
+            var first = date.clone() as Calendar
+
+            repeat(35) {
+                val previous = first.clone() as Calendar
+                previous.add(Calendar.DAY_OF_MONTH, -1)
+
+                val previousHijri =
+                    HijriCalendarConverter.fromGregorian(previous, correctionDays)
+
+                val currentHijri =
+                    HijriCalendarConverter.fromGregorian(first, correctionDays)
+
+                if (
+                    previousHijri.month == currentHijri.month &&
+                    previousHijri.year == currentHijri.year
+                ) {
+                    first = previous
                 }
-                val first = date.clone() as Calendar
-                first.set(Calendar.DAY_OF_MONTH, 1)
-                val start = (first.get(Calendar.DAY_OF_WEEK) + 5) % 7
-                val max = date.getActualMaximum(Calendar.DAY_OF_MONTH)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min").forEach { Text(it, color = Gold, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold) }
+            }
+
+            repeat(31) { index ->
+                val current = (first.clone() as Calendar).apply {
+                    add(Calendar.DAY_OF_MONTH, index)
                 }
+
+                val h = HijriCalendarConverter.fromGregorian(
+                    current,
+                    correctionDays
+                )
+
+                if (
+                    h.month == selectedHijri.month &&
+                    h.year == selectedHijri.year
+                ) {
+                    result.add(current)
+                }
+            }
+        }
+
+        result
+    }
+
+    val firstDate = monthDates.firstOrNull()
+    val startOffset = firstDate?.let {
+        (it.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    } ?: 0
+
+    val prayer = if (latitude.isFinite() && longitude.isFinite()) {
+        PrayerCalculator.calculate(
+            latitude,
+            longitude,
+            date,
+            asrFactor.toDouble()
+        )
+    } else null
+
+    val names = listOf("Subuh", "Zuhur", "Asar", "Magrib", "Isya")
+
+    val hours = prayer?.let {
+        listOf(it.subuh, it.dzuhur, it.ashar, it.maghrib, it.isya)
+    }
+
+    val event = HijriEvents.getEvent(
+        selectedHijri.day,
+        selectedHijri.month
+    )
+
+    val monthText = if (hijriMode) {
+        "${selectedHijri.monthName()} ${selectedHijri.year} H"
+    } else {
+        SimpleDateFormat(
+            "MMMM yyyy",
+            Locale("id", "ID")
+        ).format(date.time)
+    }
+
+    fun changeMonth(direction: Int) {
+        val newDate = date.clone() as Calendar
+
+        if (!hijriMode) {
+            newDate.add(Calendar.MONTH, direction)
+            newDate.set(Calendar.DAY_OF_MONTH, 1)
+        } else {
+            val oldMonth = selectedHijri.month
+            val oldYear = selectedHijri.year
+
+            newDate.add(
+                Calendar.DAY_OF_MONTH,
+                if (direction > 0) 30 else -30
+            )
+
+            var attempts = 0
+
+            while (attempts < 35) {
+                val h = HijriCalendarConverter.fromGregorian(
+                    newDate,
+                    correctionDays
+                )
+
+                if (
+                    h.month != oldMonth ||
+                    h.year != oldYear
+                ) {
+                    break
+                }
+
+                newDate.add(
+                    Calendar.DAY_OF_MONTH,
+                    if (direction > 0) 1 else -1
+                )
+
+                attempts++
+            }
+
+            repeat(35) {
+                val previous = newDate.clone() as Calendar
+                previous.add(Calendar.DAY_OF_MONTH, -1)
+
+                val h = HijriCalendarConverter.fromGregorian(
+                    previous,
+                    correctionDays
+                )
+
+                val current = HijriCalendarConverter.fromGregorian(
+                    newDate,
+                    correctionDays
+                )
+
+                if (
+                    h.month == current.month &&
+                    h.year == current.year
+                ) {
+                    newDate.add(Calendar.DAY_OF_MONTH, -1)
+                }
+            }
+        }
+
+        selectedDate = newDate
+    }
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            "Kalender",
+            color = Ink,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Text(
+            "Lihat tanggal Masehi dan Hijriyah beserta jadwal salat.",
+            color = Color.Gray,
+            fontSize = 13.sp
+        )
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = !hijriMode,
+                onClick = { hijriMode = false },
+                label = { Text("Masehi") }
+            )
+
+            FilterChip(
+                selected = hijriMode,
+                onClick = { hijriMode = true },
+                label = { Text("Hijriyah") }
+            )
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = Forest
+            ),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { changeMonth(-1) }
+                    ) {
+                        Icon(
+                            Icons.Default.ChevronLeft,
+                            null,
+                            tint = Color.White
+                        )
+                    }
+
+                    Text(
+                        monthText,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    IconButton(
+                        onClick = { changeMonth(1) }
+                    ) {
+                        Icon(
+                            Icons.Default.ChevronRight,
+                            null,
+                            tint = Color.White
+                        )
+                    }
+                }
+
+                Row(
+                    Modifier.fillMaxWidth()
+                ) {
+                    listOf(
+                        "Sen", "Sel", "Rab", "Kam",
+                        "Jum", "Sab", "Min"
+                    ).forEach {
+                        Text(
+                            it,
+                            color = Gold,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                val cells = List(startOffset) { null } + monthDates
+
                 for (week in 0..5) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        for (dayCol in 0..6) {
-                            val day = week * 7 + dayCol - start + 1
-                            Box(Modifier.weight(1f).padding(2.dp).aspectRatio(1f).background(if (day == date.get(Calendar.DAY_OF_MONTH)) Gold else Color.Transparent, CircleShape).clickable(enabled = day in 1..max) {
-                                selectedDate = (date.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, day) }
-                            }, contentAlignment = Alignment.Center) {
-                                if (day in 1..max) Text(day.toString(), color = if (day == date.get(Calendar.DAY_OF_MONTH)) Forest else Color.White, fontWeight = if (day == date.get(Calendar.DAY_OF_MONTH)) FontWeight.Bold else FontWeight.Normal)
+                    Row(Modifier.fillMaxWidth()) {
+                        for (col in 0..6) {
+                            val index = week * 7 + col
+                            val cellDate = cells.getOrNull(index)
+
+                            if (cellDate == null) {
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                )
+                            } else {
+                                val h = HijriCalendarConverter.fromGregorian(
+                                    cellDate,
+                                    correctionDays
+                                )
+
+                                val isSelected =
+                                    cellDate.get(Calendar.YEAR) == date.get(Calendar.YEAR) &&
+                                    cellDate.get(Calendar.DAY_OF_YEAR) == date.get(Calendar.DAY_OF_YEAR)
+
+                                val marked = HijriEvents.getEvent(
+                                    h.day,
+                                    h.month
+                                ) != null
+
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .padding(2.dp)
+                                        .aspectRatio(1f)
+                                        .background(
+                                            if (isSelected) Gold else Color.Transparent,
+                                            CircleShape
+                                        )
+                                        .clickable {
+                                            selectedDate =
+                                                cellDate.clone() as Calendar
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            if (hijriMode) h.day.toString()
+                                            else cellDate.get(Calendar.DAY_OF_MONTH).toString(),
+                                            color = if (isSelected) Forest else Color.White,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            fontSize = 13.sp
+                                        )
+
+                                        if (marked) {
+                                            Box(
+                                                Modifier
+                                                    .size(4.dp)
+                                                    .background(
+                                                        Gold,
+                                                        CircleShape
+                                                    )
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        Text(SimpleDateFormat("EEEE, dd MMMM yyyy", Locale("id", "ID")).format(date.time), color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        if (hours == null) {
-            Text("Pilih lokasi GPS atau kota melalui menu Pengaturan untuk melihat jadwal.", color = Color.Gray)
-        } else {
-            names.zip(hours).forEach { (name, hour) -> PrayerTimeCard(name, hour + offsetMinutes / 60.0) }
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = Color.White
+            ),
+            shape = RoundedCornerShape(18.dp)
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    SimpleDateFormat(
+                        "EEEE, dd MMMM yyyy",
+                        Locale("id", "ID")
+                    ).format(date.time),
+                    color = Ink,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+
+                Text(
+                    selectedHijri.formatted(),
+                    color = Green,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+
+                if (event != null) {
+                    Text(
+                        "★ $event",
+                        color = Green,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+
+                HorizontalDivider()
+
+                Text(
+                    "Koreksi tanggal Hijriyah",
+                    color = Ink,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Penyesuaian: ${if (correctionDays > 0) "+" else ""}$correctionDays hari",
+                        color = Color.Gray,
+                        fontSize = 12.sp
+                    )
+
+                    Row {
+                        IconButton(
+                            onClick = {
+                                correctionDays =
+                                    (correctionDays - 1).coerceAtLeast(-1)
+                            }
+                        ) {
+                            Icon(Icons.Default.Remove, null)
+                        }
+
+                        IconButton(
+                            onClick = {
+                                correctionDays =
+                                    (correctionDays + 1).coerceAtMost(1)
+                            }
+                        ) {
+                            Icon(Icons.Default.Add, null)
+                        }
+                    }
+                }
+            }
         }
-        Text("Kalender ini menggunakan tanggal Masehi. Konversi Hijriah dan penanda hari besar Islam akan ditambahkan pada penyempurnaan berikutnya.", color = Color.Gray, fontSize = 11.sp)
+
+        Text(
+            "Jadwal salat pada tanggal terpilih",
+            color = Ink,
+            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp
+        )
+
+        if (hours == null) {
+            Text(
+                "Pilih lokasi GPS atau kota melalui menu Pengaturan untuk melihat jadwal.",
+                color = Color.Gray
+            )
+        } else {
+            names.zip(hours).forEach { (name, hour) ->
+                PrayerTimeCard(
+                    name,
+                    hour + offsetMinutes / 60.0
+                )
+            }
+        }
+
+        Text(
+            "Konversi Hijriyah dihitung secara offline dan dapat berbeda satu hari dari kalender resmi Kementerian Agama. Gunakan koreksi tanggal jika diperlukan.",
+            color = Color.Gray,
+            fontSize = 11.sp
+        )
     }
 }
+
 
 @Composable
 fun AdzanPage(modifier: Modifier, reminders: List<Boolean>, onChange: (Int, Boolean) -> Unit) {
