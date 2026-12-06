@@ -26,13 +26,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -77,9 +80,13 @@ private val cities = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         window.statusBarColor = android.graphics.Color.rgb(18, 63, 53)
         window.navigationBarColor = android.graphics.Color.rgb(18, 63, 53)
-        setContent { WaktuSholatApp() }
+
+        setContent {
+            WaktuSholatApp()
+        }
     }
 }
 
@@ -111,26 +118,49 @@ fun WaktuSholatApp() {
 @Composable
 fun SplashScreen() {
     Box(
-        Modifier.fillMaxSize().background(Forest),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Forest),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                Modifier.size(104.dp).background(Color(0xFF1C5949), CircleShape),
+                modifier = Modifier
+                    .size(104.dp)
+                    .background(Color(0xFF1C5949), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     Icons.Default.NightsStay,
-                    null,
+                    contentDescription = null,
                     tint = Gold,
                     modifier = Modifier.size(58.dp)
                 )
             }
+
             Spacer(Modifier.height(22.dp))
-            Text("WaktuSholat", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-            Text("INDONESIA", color = Gold, fontSize = 13.sp, letterSpacing = 4.sp)
+
+            Text(
+                "WaktuSholat",
+                color = Color.White,
+                fontSize = 29.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                "INDONESIA",
+                color = Gold,
+                fontSize = 13.sp,
+                letterSpacing = 4.sp
+            )
+
             Spacer(Modifier.height(34.dp))
-            Text("Created by Aditia Hermawan", color = Color(0xFFD5E3DC), fontSize = 12.sp)
+
+            Text(
+                "Created by Aditia Hermawan",
+                color = Color(0xFFD5E3DC),
+                fontSize = 12.sp
+            )
         }
     }
 }
@@ -149,18 +179,21 @@ fun MainDashboard() {
                     icon = { Icon(Icons.Default.Home, null) },
                     label = { Text("Beranda") }
                 )
+
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     icon = { Icon(Icons.Default.CalendarMonth, null) },
                     label = { Text("Kalender") }
                 )
+
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
                     icon = { Icon(Icons.Default.Notifications, null) },
                     label = { Text("Adzan") }
                 )
+
                 NavigationBarItem(
                     selected = selectedTab == 3,
                     onClick = { selectedTab = 3 },
@@ -170,37 +203,65 @@ fun MainDashboard() {
             }
         }
     ) { padding ->
+
         when (selectedTab) {
             0 -> HomePage(Modifier.padding(padding))
-            1 -> PlaceholderPage(Modifier.padding(padding), "Kalender Hijriah", "Kalender Hijriah akan dikembangkan pada tahap berikutnya.")
-            2 -> PlaceholderPage(Modifier.padding(padding), "Pengaturan Adzan", "Pengaturan suara adzan dan pengingat akan dikembangkan pada tahap berikutnya.")
-            else -> PlaceholderPage(Modifier.padding(padding), "Pengaturan", "Pengaturan metode perhitungan dan koreksi waktu.")
+
+            1 -> PlaceholderPage(
+                Modifier.padding(padding),
+                "Kalender Hijriah",
+                "Kalender Hijriah akan dikembangkan pada tahap berikutnya."
+            )
+
+            2 -> PlaceholderPage(
+                Modifier.padding(padding),
+                "Pengaturan Adzan",
+                "Pengaturan suara adzan dan pengingat akan dikembangkan."
+            )
+
+            else -> PlaceholderPage(
+                Modifier.padding(padding),
+                "Pengaturan",
+                "Pengaturan metode perhitungan dan koreksi waktu."
+            )
         }
     }
 }
 
 @Composable
 fun HomePage(modifier: Modifier = Modifier) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
 
     var latitude by remember { mutableDoubleStateOf(Double.NaN) }
     var longitude by remember { mutableDoubleStateOf(Double.NaN) }
-    var locationName by remember { mutableStateOf("Lokasi belum dipilih") }
-    var locationMessage by remember { mutableStateOf("Gunakan GPS atau pilih kota secara manual") }
+
+    var locationName by remember {
+        mutableStateOf("Lokasi belum dipilih")
+    }
+
+    var locationMessage by remember {
+        mutableStateOf("Gunakan GPS atau pilih kota manual")
+    }
+
     var expanded by remember { mutableStateOf(false) }
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    var nowMillis by remember {
+        mutableLongStateOf(System.currentTimeMillis())
+    }
 
     val hasLocation = latitude.isFinite() && longitude.isFinite()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
+
         val granted =
             permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
 
         if (granted) {
             locationMessage = "Sedang mencari lokasi..."
+
             requestDeviceLocation(context) { location ->
                 latitude = location.latitude
                 longitude = location.longitude
@@ -211,21 +272,25 @@ fun HomePage(modifier: Modifier = Modifier) {
                 }
             }
         } else {
-            locationMessage = "Izin lokasi ditolak. Silakan pilih kota manual."
+            locationMessage =
+                "Izin lokasi ditolak. Pilih kota secara manual."
         }
     }
 
     fun startGps() {
         val fineGranted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_FINE_LOCATION
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
 
         val coarseGranted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_COARSE_LOCATION
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
 
         if (fineGranted || coarseGranted) {
             locationMessage = "Sedang mencari lokasi..."
+
             requestDeviceLocation(context) { location ->
                 latitude = location.latitude
                 longitude = location.longitude
@@ -247,6 +312,7 @@ fun HomePage(modifier: Modifier = Modifier) {
 
     LaunchedEffect(Unit) {
         startGps()
+
         while (true) {
             nowMillis = System.currentTimeMillis()
             delay(1000)
@@ -258,13 +324,20 @@ fun HomePage(modifier: Modifier = Modifier) {
     }
 
     val prayerTimes = remember(
-        latitude, longitude,
+        latitude,
+        longitude,
         calendar.get(Calendar.YEAR),
         calendar.get(Calendar.DAY_OF_YEAR)
     ) {
         if (hasLocation) {
-            PrayerCalculator.calculate(latitude, longitude, calendar)
-        } else null
+            PrayerCalculator.calculate(
+                latitude,
+                longitude,
+                calendar
+            )
+        } else {
+            null
+        }
     }
 
     val prayerList = prayerTimes?.let {
@@ -278,39 +351,52 @@ fun HomePage(modifier: Modifier = Modifier) {
     } ?: emptyList()
 
     val nextPrayer = prayerList.mapNotNull { (name, hour) ->
-        if (!hour.isFinite()) return@mapNotNull null
+        if (!hour.isFinite()) {
+            return@mapNotNull null
+        }
 
+        val totalMinutes = (hour * 60).toInt()
         val target = Calendar.getInstance().apply {
             timeInMillis = nowMillis
-            set(Calendar.HOUR_OF_DAY, floor(hour).toInt())
-            set(Calendar.MINUTE, ((hour - floor(hour)) * 60).toInt())
+            set(Calendar.HOUR_OF_DAY, totalMinutes / 60)
+            set(Calendar.MINUTE, totalMinutes % 60)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
 
-        if (target.timeInMillis <= nowMillis) {
-            null
-        } else {
+        if (target.timeInMillis > nowMillis) {
             Triple(name, target.timeInMillis, hour)
+        } else {
+            null
         }
     }.firstOrNull()
 
-    val countdownTarget = nextPrayer ?: prayerList.firstOrNull()?.let { (name, hour) ->
+    val countdownTarget = nextPrayer ?: prayerList.firstOrNull()?.let {
+        (name, hour) ->
+
         if (hour.isFinite()) {
+            val totalMinutes = (hour * 60).toInt()
+
             val target = Calendar.getInstance().apply {
                 timeInMillis = nowMillis
                 add(Calendar.DAY_OF_YEAR, 1)
-                set(Calendar.HOUR_OF_DAY, floor(hour).toInt())
-                set(Calendar.MINUTE, ((hour - floor(hour)) * 60).toInt())
+                set(Calendar.HOUR_OF_DAY, totalMinutes / 60)
+                set(Calendar.MINUTE, totalMinutes % 60)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }
+
             Triple(name, target.timeInMillis, hour)
-        } else null
+        } else {
+            null
+        }
     }
 
     val countdown = countdownTarget?.let {
-        val seconds = ((it.second - nowMillis) / 1000).coerceAtLeast(0)
+        val seconds = (
+            (it.second - nowMillis) / 1000
+        ).coerceAtLeast(0)
+
         String.format(
             Locale.getDefault(),
             "%02d:%02d:%02d",
@@ -326,42 +412,94 @@ fun HomePage(modifier: Modifier = Modifier) {
     ).format(Date(nowMillis))
 
     LazyColumn(
-        modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+
         item {
             Row(
-                Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("ASSALAMUALAIKUM", color = Green, fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-                    Text("WaktuSholat Indonesia", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text(dateText, color = Color.Gray, fontSize = 12.sp)
+                    Text(
+                        "ASSALAMUALAIKUM",
+                        color = Green,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        "WaktuSholat Indonesia",
+                        color = Ink,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        dateText,
+                        color = Color.Gray,
+                        fontSize = 12.sp
+                    )
                 }
-                Icon(Icons.Default.NightsStay, null, tint = Green, modifier = Modifier.size(32.dp))
+
+                Icon(
+                    Icons.Default.NightsStay,
+                    null,
+                    tint = Green,
+                    modifier = Modifier.size(32.dp)
+                )
             }
         }
 
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = Forest),
+                colors = CardDefaults.cardColors(
+                    containerColor = Forest
+                ),
                 shape = RoundedCornerShape(24.dp)
             ) {
-                Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text("LOKASI SAAT INI", color = Color(0xFFC6D9D0), fontSize = 11.sp, letterSpacing = 1.3.sp)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp)
+                ) {
+
+                    Text(
+                        "LOKASI SAAT INI",
+                        color = Color(0xFFC6D9D0),
+                        fontSize = 11.sp,
+                        letterSpacing = 1.3.sp
+                    )
+
                     Spacer(Modifier.height(6.dp))
-                    Text(locationName, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text(locationMessage, color = Color(0xFFD5E3DC), fontSize = 12.sp)
+
+                    Text(
+                        locationName,
+                        color = Color.White,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        locationMessage,
+                        color = Color(0xFFD5E3DC),
+                        fontSize = 12.sp
+                    )
 
                     Spacer(Modifier.height(14.dp))
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Button(
                             onClick = { startGps() },
-                            colors = ButtonDefaults.buttonColors(containerColor = Green)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Green
+                            )
                         ) {
                             Icon(Icons.Default.MyLocation, null)
                             Spacer(Modifier.width(6.dp))
@@ -370,7 +508,9 @@ fun HomePage(modifier: Modifier = Modifier) {
 
                         OutlinedButton(
                             onClick = { expanded = true },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = Gold
+                            )
                         ) {
                             Icon(Icons.Default.LocationCity, null)
                             Spacer(Modifier.width(5.dp))
@@ -388,7 +528,8 @@ fun HomePage(modifier: Modifier = Modifier) {
                                         latitude = city.latitude
                                         longitude = city.longitude
                                         locationName = city.name
-                                        locationMessage = "Lokasi dipilih secara manual"
+                                        locationMessage =
+                                            "Lokasi dipilih secara manual"
                                         expanded = false
                                     }
                                 )
@@ -397,142 +538,99 @@ fun HomePage(modifier: Modifier = Modifier) {
                     }
 
                     Spacer(Modifier.height(16.dp))
-                    HorizontalDivider(color = Color(0x557FA797))
+
+                    HorizontalDivider(
+                        color = Color(0x557FA797)
+                    )
+
                     Spacer(Modifier.height(14.dp))
 
-                    Text("WAKTU SHOLAT BERIKUTNYA", color = Color(0xFFC6D9D0), fontSize = 11.sp)
+                    Text(
+                        "WAKTU SHOLAT BERIKUTNYA",
+                        color = Color(0xFFC6D9D0),
+                        fontSize = 11.sp
+                    )
+
                     Text(
                         countdownTarget?.first ?: "--",
                         color = Gold,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(countdown, color = Gold, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                    Text("Hitung mundur menuju waktu salat berikutnya", color = Color(0xFFD5E3DC), fontSize = 11.sp)
+
+                    Text(
+                        countdown,
+                        color = Gold,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        "Hitung mundur menuju waktu salat berikutnya",
+                        color = Color(0xFFD5E3DC),
+                        fontSize = 11.sp
+                    )
                 }
             }
         }
 
         item {
-            Text("Jadwal sholat hari ini", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Jadwal sholat hari ini",
+                color = Ink,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+
             Spacer(Modifier.height(8.dp))
 
             if (!hasLocation) {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color.White
+                    ),
                     shape = RoundedCornerShape(18.dp)
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.LocationOn, null, tint = Green, modifier = Modifier.size(36.dp))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            Icons.Default.LocationOn,
+                            null,
+                            tint = Green,
+                            modifier = Modifier.size(36.dp)
+                        )
+
                         Spacer(Modifier.height(8.dp))
-                        Text("Menunggu lokasi", color = Ink, fontWeight = FontWeight.Bold)
-                        Text("Aktifkan GPS atau pilih kota untuk melihat jadwal salat.", color = Color.Gray, textAlign = TextAlign.Center, fontSize = 12.sp)
+
+                        Text(
+                            "Menunggu lokasi",
+                            color = Ink,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Text(
+                            "Aktifkan GPS atau pilih kota untuk melihat jadwal salat.",
+                            color = Color.Gray,
+                            textAlign = TextAlign.Center,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             } else {
                 prayerList.forEach { (name, hour) ->
+
                     Card(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 9.dp),
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White)
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color.White
+                        )
                     ) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.AccessTime, null, tint = Green, modifier = Modifier.size(26.dp))
-                            Spacer(Modifier.width(14.dp))
-                            Text(name, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                PrayerCalculator.formatTime(hour),
-                                color = Forest,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-                Text(
-                    "Perhitungan offline • Metode Asar Syafi'i",
-                    color = Color.Gray,
-                    fontSize = 11.sp
-                )
-            }
-        }
-    }
-}
-
-private fun requestDeviceLocation(
-    context: Context,
-    onLocation: (Location) -> Unit
-) {
-    val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-
-    try {
-        val providers = manager.getProviders(true)
-
-        val lastLocation = providers.mapNotNull { provider ->
-            try {
-                manager.getLastKnownLocation(provider)
-            } catch (_: SecurityException) {
-                null
-            }
-        }.maxByOrNull { it.accuracy }
-
-        if (lastLocation != null) {
-            onLocation(lastLocation)
-            return
-        }
-
-        lateinit var listener: LocationListener
-
-        listener = object : LocationListener {
-            override fun onLocationChanged(location: Location) {
-                manager.removeUpdates(this)
-                onLocation(location)
-            }
-
-            override fun onProviderEnabled(provider: String) {}
-            override fun onProviderDisabled(provider: String) {}
-            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-        }
-
-        var requested = false
-
-        providers.forEach { provider ->
-            try {
-                manager.requestLocationUpdates(
-                    provider,
-                    1000L,
-                    0f,
-                    listener,
-                    Looper.getMainLooper()
-                )
-                requested = true
-            } catch (_: SecurityException) {
-            }
-        }
-
-        if (!requested) {
-            manager.removeUpdates(listener)
-        }
-    } catch (_: Exception) {
-    }
-}
-
-private fun getLocationName(
-    context: Context,
-    location: Location,
-    onResult: (String) -> Unit
-) {
-    kotlinx.coroutines.MainScope().launch {
-        val name = withContext(Dispatchers.IO) {
-            try {
-                if (!Geocoder.isPresent()) return@withContext null
-
-                @Suppress("DEPRECATION")
-                val addresses = Geocoder(
-                    context,
-                    Locale("id", "ID")
-                ).getFromLocation(location.l
+                      
